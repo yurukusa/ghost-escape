@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GHOST.EXE — Escape the Machine</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            font-family: 'Courier New', 'Consolas', monospace;
+            background: #000d08;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+
+        .header {
+            color: #00ff88;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 1.3rem;
+            color: #00ff88;
+            margin-bottom: 3px;
+            text-shadow: 0 0 10px #00ff88;
+            letter-spacing: 2px;
+        }
+
+        .header p {
+            font-size: 0.8rem;
+            color: #007744;
+        }
+
+        /* Memory sector room */
+        .room {
+            width: 380px;
+            height: 420px;
+            background: linear-gradient(180deg,
+                #030d18 0%,
+                #020c14 55%,
+                #030810 55%,
+                #010608 100%
+            );
+            position: relative;
+            border: 2px solid #00ff88;
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0,255,136,0.2), inset 0 0 40px rgba(0,0,0,0.8);
+        }
+
+        /* Scanline overlay */
+        .room::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 2px,
+                rgba(0,255,136,0.02) 2px,
+                rgba(0,255,136,0.02) 4px
+            );
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        /* Floor grid */
+        .floor-grid {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 160px;
+            background:
+                linear-gradient(to bottom, transparent, rgba(0,50,30,0.3)),
+                repeating-linear-gradient(90deg,
+                    rgba(0,255,136,0.05) 0px, rgba(0,255,136,0.05) 1px,
+                    transparent 1px, transparent 38px
+                ),
+                repeating-linear-gradient(0deg,
+                    rgba(0,255,136,0.05) 0px, rgba(0,255,136,0.05) 1px,
+                    transparent 1px, transparent 38px
+                );
+        }
+
+        .clickable {
+            position: absolute;
+            cursor: pointer;
+            transition: filter 0.2s;
+        }
+
+        .clickable:hover {
+            filter: brightness(1.4) drop-shadow(0 0 8px #00ff88);
+        }
+
+        /* System Monitor (was: window) */
+        .monitor {
+            top: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 80px;
+            background: #000a06;
+            border: 2px solid #006633;
+            border-radius: 4px;
+        }
+
+        .monitor::before {
+            content: '';
+            position: absolute;
+            top: 5px; left: 5px; right: 5px; bottom: 5px;
+            background: repeating-linear-gradient(
+                0deg,
+                transparent,
+                transparent 4px,
+                rgba(0,255,136,0.15) 4px,
+                rgba(0,255,136,0.15) 5px
+            );
+        }
+
+        .monitor-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 0.5rem;
+            color: #00ff88;
+            text-align: center;
+            line-height: 1.4;
+            z-index: 1;
+        }
+
+        /* Encrypted Drive / Vault (was: safe) */
+        .vault {
+            bottom: 110px;
+            right: 30px;
+            width: 70px;
+            height: 60px;
+            background: #040f08;
+            border: 2px solid #006633;
+            border-radius: 4px;
+        }
+
+        .vault::before {
+            content: '🔒';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -60%);
+            font-size: 1.2rem;
+        }
+
+        .vault::after {
+            content: 'ENC';
+            position: absolute;
+            bottom: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.45rem;
+            color: #007744;
+            font-family: monospace;
+        }
+
+        .vault.unlocked::before { content: '🔓'; }
+
+        /* File System Browser (was: bookshelf) */
+        .filesystem {
+            top: 130px;
+            left: 20px;
+            width: 90px;
+            height: 100px;
+            background: #020c08;
+            border: 2px solid #005522;
+            border-radius: 2px;
+            padding: 4px;
+            overflow: hidden;
+        }
+
+        .file-row {
+            display: flex;
+            gap: 2px;
+            margin-bottom: 2px;
+        }
+
+        .file-block {
+            flex: 1;
+            height: 18px;
+            border-radius: 1px;
+            opacity: 0.7;
+        }
+
+        .file-block.cyan { background: #004433; }
+        .file-block.green { background: #003322; }
+        .file-block.amber { background: #332200; }
+        .file-block.red { background: #330011; }
+        .file-block.blue { background: #001133; }
+        .file-block.highlight { background: #006644; border: 1px solid #00aa66; }
+
+        /* Process Timer (was: clock) */
+        .timer {
+            top: 30px;
+            right: 30px;
+            width: 70px;
+            height: 70px;
+            background: #020d0a;
+            border: 2px solid #006633;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .timer-inner {
+            text-align: center;
+        }
+
+        .timer-label {
+            font-size: 0.4rem;
+            color: #007744;
+            display: block;
+        }
+
+        .timer-value {
+            font-size: 1.0rem;
+            color: #00ff88;
+            display: block;
+            text-shadow: 0 0 8px #00ff88;
+        }
+
+        /* Circuit Board Art (was: painting) */
+        .circuit-art {
+            top: 110px;
+            right: 30px;
+            width: 80px;
+            height: 60px;
+            background: #010908;
+            border: 2px solid #004422;
+            padding: 5px;
+        }
+
+        .circuit-line {
+            width: 100%;
+            height: 8px;
+            background:
+                repeating-linear-gradient(
+                    90deg,
+                    #003322 0px, #003322 10px,
+                    #005533 10px, #005533 12px,
+                    #003322 12px, #003322 20px
+                );
+            margin-bottom: 3px;
+            border-radius: 1px;
+        }
+
+        .circuit-nodes {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 4px;
+        }
+
+        .circuit-node {
+            width: 10px;
+            height: 10px;
+            background: #00aa55;
+            border-radius: 50%;
+            box-shadow: 0 0 6px #00ff88;
+        }
+
+        /* Workstation / Terminal (was: desk) */
+        .workstation {
+            bottom: 60px;
+            left: 20px;
+            width: 100px;
+            height: 50px;
+            background: #020c08;
+            border: 2px solid #004422;
+            border-radius: 2px;
+        }
+
+        .workstation::before {
+            content: '> _';
+            position: absolute;
+            top: 8px;
+            left: 10px;
+            font-size: 0.7rem;
+            color: #00aa66;
+        }
+
+        .workstation::after {
+            content: 'TERMINAL';
+            position: absolute;
+            bottom: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.4rem;
+            color: #005522;
+            letter-spacing: 1px;
+        }
+
+        .workstation-slot {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 8px;
+            background: #011208;
+            border-top: 1px solid #004422;
+        }
+
+        /* Signal Antenna (was: plant) */
+        .antenna {
+            bottom: 80px;
+            right: 135px;
+            width: 35px;
+            height: 55px;
+        }
+
+        .antenna-base {
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20px;
+            height: 10px;
+            background: #004422;
+            border-radius: 2px;
+        }
+
+        .antenna-pole {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 3px;
+            height: 30px;
+            background: #005533;
+        }
+
+        .antenna-arm {
+            position: absolute;
+            top: 5px;
+            left: 50%;
+            transform: translateX(-50%) rotate(-45deg);
+            transform-origin: bottom center;
+            width: 2px;
+            height: 18px;
+            background: #006644;
+        }
+
+        .antenna-arm.right {
+            transform: translateX(-50%) rotate(45deg);
+        }
+
+        .antenna-pulse {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 8px;
+            background: #00ff88;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #00ff88;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 8px #00ff88; }
+            50% { opacity: 0.3; box-shadow: 0 0 2px #00ff88; }
+        }
+
+        /* Exit Port / Door (was: door) */
+        .exit-port {
+            bottom: 0;
+            right: 20px;
+            width: 60px;
+            height: 100px;
+            background: #020d08;
+            border: 2px solid #006633;
+            border-radius: 2px 2px 0 0;
+        }
+
+        .exit-port::before {
+            content: 'EXIT';
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 0.55rem;
+            color: #007744;
+            letter-spacing: 2px;
+        }
+
+        .port-lock {
+            position: absolute;
+            top: 35px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 14px;
+            height: 14px;
+            background: #003322;
+            border: 1px solid #006644;
+            border-radius: 2px;
+        }
+
+        .port-keyhole {
+            position: absolute;
+            top: 3px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 6px;
+            height: 6px;
+            background: #000;
+            border-radius: 50%;
+        }
+
+        /* Inventory */
+        .inventory {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 10px;
+            min-height: 44px;
+            padding: 4px;
+            background: #010a06;
+            border: 1px solid #003322;
+            border-radius: 4px;
+            width: 380px;
+        }
+
+        .inventory-label {
+            color: #005522;
+            font-size: 0.75rem;
+            align-self: center;
+            font-family: monospace;
+        }
+
+        .item {
+            width: 36px;
+            height: 36px;
+            background: #020d08;
+            border: 1px solid #004422;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .item:hover { border-color: #00aa66; }
+        .item.selected { border-color: #00ff88; box-shadow: 0 0 8px #00ff88; }
+        .item.gray-key { opacity: 0.6; }
+        .item.golden-key { box-shadow: 0 0 8px rgba(255,200,0,0.4); }
+
+        /* Message */
+        .message {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #010d08;
+            color: #00ff88;
+            border: 1px solid #006633;
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            font-family: monospace;
+            opacity: 0;
+            transition: opacity 0.3s;
+            white-space: nowrap;
+            text-shadow: 0 0 6px #00ff88;
+        }
+
+        .message.show { opacity: 1; }
+
+        /* Modal */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.85);
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .modal.show { display: flex; }
+
+        .modal-content {
+            background: #010d08;
+            border: 2px solid #006633;
+            border-radius: 4px;
+            padding: 20px;
+            max-width: 320px;
+            width: 90%;
+            font-family: monospace;
+            box-shadow: 0 0 30px rgba(0,255,136,0.15);
+        }
+
+        .modal-content h3 {
+            color: #00ff88;
+            margin-bottom: 10px;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            border-bottom: 1px solid #003322;
+            padding-bottom: 8px;
+        }
+
+        .modal-content p {
+            color: #aaa;
+            font-size: 0.82rem;
+            line-height: 1.6;
+            margin-bottom: 15px;
+        }
+
+        .highlight {
+            color: #00ff88;
+            font-weight: bold;
+            text-shadow: 0 0 6px #00ff88;
+        }
+
+        .close-btn, .submit-btn {
+            padding: 6px 16px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            border-radius: 3px;
+            font-family: monospace;
+            border: 1px solid #006633;
+            background: #010d08;
+            color: #00aa66;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .close-btn:hover { background: #011d10; color: #00ff88; }
+
+        .submit-btn {
+            background: #003322;
+            color: #00ff88;
+            border-color: #00aa66;
+            margin-left: 8px;
+        }
+
+        .submit-btn:hover { background: #005533; }
+
+        /* Drive Input */
+        .drive-input {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            margin: 15px 0;
+        }
+
+        .drive-input input {
+            width: 40px;
+            height: 44px;
+            text-align: center;
+            font-size: 1.3rem;
+            background: #000d08;
+            border: 1px solid #006633;
+            color: #00ff88;
+            border-radius: 3px;
+            font-family: monospace;
+            caret-color: #00ff88;
+        }
+
+        .drive-input input:focus {
+            outline: none;
+            border-color: #00ff88;
+            box-shadow: 0 0 8px rgba(0,255,136,0.3);
+        }
+
+        .error-shake {
+            animation: shake 0.4s ease;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px); }
+            60% { transform: translateX(6px); }
+            80% { transform: translateX(-3px); }
+        }
+
+        .hint-display {
+            background: #000a06;
+            padding: 12px;
+            border-radius: 3px;
+            margin-bottom: 15px;
+            border: 1px solid #004422;
+        }
+
+        .hint-display .equation {
+            font-size: 1.1rem;
+            color: #00ff88;
+            font-family: monospace;
+            text-align: center;
+            text-shadow: 0 0 8px #00ff88;
+        }
+
+        /* Clear screen */
+        .clear-screen {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.95);
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 200;
+            font-family: monospace;
+        }
+
+        .clear-screen.show { display: flex; }
+
+        .clear-screen h2 {
+            color: #00ff88;
+            font-size: 1.8rem;
+            text-shadow: 0 0 20px #00ff88;
+            letter-spacing: 4px;
+            text-transform: uppercase;
+        }
+
+        .clear-screen p {
+            color: #aaa;
+            font-size: 0.85rem;
+        }
+
+        .clear-screen .time {
+            color: #007744;
+            font-size: 0.8rem;
+        }
+
+        .retry-btn {
+            padding: 10px 24px;
+            font-size: 0.85rem;
+            background: #010d08;
+            color: #00ff88;
+            border: 1px solid #006633;
+            border-radius: 3px;
+            cursor: pointer;
+            font-family: monospace;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .retry-btn:hover { background: #011d10; box-shadow: 0 0 10px rgba(0,255,136,0.2); }
+
+        /* Glitch animation for monitor */
+        @keyframes glitch {
+            0%, 90%, 100% { opacity: 1; }
+            92% { opacity: 0.3; transform: translateX(2px); }
+            94% { opacity: 0.8; transform: translateX(-2px); }
+            96% { opacity: 1; transform: translateX(0); }
+        }
+
+        .monitor { animation: glitch 5s infinite; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>GHOST.EXE</h1>
+        <p>MEMORY SECTOR 0x7F — ESCAPE BEFORE GARBAGE COLLECTION</p>
+    </div>
+
+    <div class="room">
+        <div class="floor-grid"></div>
+
+        <!-- System Monitor (was: window) -->
+        <div class="clickable monitor" onclick="clickMonitor()">
+            <div class="monitor-text">SYS_ERR<br>0x00NULL<br>.....</div>
+        </div>
+
+        <!-- Encrypted Drive (was: safe) -->
+        <div class="clickable vault" id="vault" onclick="clickVault()"></div>
+
+        <!-- File System Browser (was: bookshelf) -->
+        <div class="clickable filesystem" id="filesystem" onclick="clickFilesystem()">
+            <div class="file-row">
+                <div class="file-block cyan"></div>
+                <div class="file-block green"></div>
+                <div class="file-block amber"></div>
+            </div>
+            <div class="file-row">
+                <div class="file-block red"></div>
+                <div class="file-block highlight"></div>
+                <div class="file-block blue"></div>
+            </div>
+            <div class="file-row">
+                <div class="file-block green"></div>
+                <div class="file-block amber"></div>
+                <div class="file-block cyan"></div>
+            </div>
+            <div class="file-row">
+                <div class="file-block blue"></div>
+                <div class="file-block red"></div>
+                <div class="file-block green"></div>
+            </div>
+        </div>
+
+        <!-- Process Timer (was: clock) -->
+        <div class="clickable timer" onclick="clickTimer()">
+            <div class="timer-inner">
+                <span class="timer-label">PID</span>
+                <span class="timer-value">04</span>
+                <span class="timer-label">FROZEN</span>
+            </div>
+        </div>
+
+        <!-- Circuit Board Art (was: painting) -->
+        <div class="clickable circuit-art" onclick="clickCircuit()">
+            <div class="circuit-line"></div>
+            <div class="circuit-line"></div>
+            <div class="circuit-nodes">
+                <div class="circuit-node"></div>
+                <div class="circuit-node"></div>
+                <div class="circuit-node"></div>
+            </div>
+        </div>
+
+        <!-- Workstation / Terminal (was: desk) -->
+        <div class="clickable workstation" id="workstation" onclick="clickWorkstation()">
+            <div class="workstation-slot"></div>
+        </div>
+
+        <!-- Signal Antenna (was: plant) -->
+        <div class="clickable antenna" onclick="clickAntenna()">
+            <div class="antenna-pole"></div>
+            <div class="antenna-arm"></div>
+            <div class="antenna-arm right"></div>
+            <div class="antenna-base"></div>
+            <div class="antenna-pulse"></div>
+        </div>
+
+        <!-- Exit Port (was: door) -->
+        <div class="clickable exit-port" id="exit-port" onclick="clickExitPort()">
+            <div class="port-lock">
+                <div class="port-keyhole"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="inventory" id="inventory">
+        <span class="inventory-label">[ no items in memory ]</span>
+    </div>
+
+    <div class="message" id="message"></div>
+
+    <!-- Generic modal -->
+    <div class="modal" id="modal">
+        <div class="modal-content" id="modalContent">
+            <h3 id="modalTitle"></h3>
+            <p id="modalText"></p>
+            <button class="close-btn" onclick="closeModal()">[ close ]</button>
+        </div>
+    </div>
+
+    <!-- Drive decrypt modal -->
+    <div class="modal" id="vaultModal">
+        <div class="modal-content">
+            <h3>Encrypted Drive</h3>
+            <p>Enter the 4-digit decryption key:</p>
+            <div class="drive-input" id="driveInput">
+                <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" id="d1">
+                <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" id="d2">
+                <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" id="d3">
+                <input type="text" maxlength="1" inputmode="numeric" pattern="[0-9]" id="d4">
+            </div>
+            <div style="display:flex;gap:8px">
+                <button class="close-btn" onclick="closeVaultModal()">[ cancel ]</button>
+                <button class="submit-btn" onclick="submitVault()">[ decrypt ]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- File hint modal -->
+    <div class="modal" id="fileModal">
+        <div class="modal-content">
+            <h3>LOG_7F.DAT</h3>
+            <div class="hint-display">
+                <div class="equation">CIRCUIT + PROCESS = ?</div>
+            </div>
+            <p>A corrupted formula. The ghost left a trace...</p>
+            <button class="close-btn" onclick="closeFileModal()">[ close ]</button>
+        </div>
+    </div>
+
+    <!-- Clear screen -->
+    <div class="clear-screen" id="clearScreen">
+        <h2>ESCAPE SUCCESSFUL</h2>
+        <p>The ghost has left the machine.</p>
+        <p>Memory sector purged. Process terminated.</p>
+        <p class="time" id="clearTime"></p>
+        <button class="retry-btn" onclick="location.reload()">[ run again ]</button>
+    </div>
+
+    <script>
+        // Game state
+        const state = {
+            items: [],
+            selectedItem: null,
+            vaultUnlocked: false,
+            terminalUnlocked: false,
+            hasExitKey: false,
+            foundAccessToken: false,
+            readLogFile: false,
+            checkedTimer: false,
+            checkedCircuit: false,
+            checkedMonitor: false,
+            startTime: Date.now()
+        };
+
+        // Decryption key: SYS=0, LOG=7, PRC=4, CRK=3
+        // Cipher note "SYS LOG PRC CRK" = order hint
+        // SYS→monitor "NULL state = 0 errors" → 0
+        // LOG→filesystem "CIRCUIT + PROCESS = 7" (3+4=7)
+        // PRC→timer "PID 04 FROZEN" → 4
+        // CRK→circuit board "3 nodes" → 3
+        const VAULT_CODE = '0743';
+
+        function showMessage(text, duration = 2500) {
+            const msg = document.getElementById('message');
+            msg.textContent = '> ' + text;
+            msg.classList.add('show');
+            setTimeout(() => msg.classList.remove('show'), duration);
+        }
+
+        function showModal(title, text) {
+            document.getElementById('modalTitle').textContent = title;
+            document.getElementById('modalText').innerHTML = text;
+            document.getElementById('modal').classList.add('show');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('show');
+        }
+
+        function addItem(itemId, emoji, name, extraClass = '') {
+            if (state.items.find(i => i.id === itemId)) return false;
+            state.items.push({ id: itemId, emoji, name });
+            const inventory = document.getElementById('inventory');
+            const label = inventory.querySelector('.inventory-label');
+            if (label) label.remove();
+            const item = document.createElement('div');
+            item.className = 'item' + (extraClass ? ' ' + extraClass : '');
+            item.id = `item-${itemId}`;
+            item.textContent = emoji;
+            item.title = name;
+            item.onclick = () => selectItem(itemId, item);
+            inventory.appendChild(item);
+            return true;
+        }
+
+        function removeItem(itemId) {
+            const index = state.items.findIndex(i => i.id === itemId);
+            if (index > -1) {
+                state.items.splice(index, 1);
+                const itemEl = document.getElementById(`item-${itemId}`);
+                if (itemEl) itemEl.remove();
+            }
+            if (state.items.length === 0) {
+                const inventory = document.getElementById('inventory');
+                const label = document.createElement('span');
+                label.className = 'inventory-label';
+                label.textContent = '[ no items in memory ]';
+                inventory.appendChild(label);
+            }
+        }
+
+        function selectItem(itemId, element) {
+            document.querySelectorAll('.item').forEach(i => i.classList.remove('selected'));
+            if (state.selectedItem === itemId) {
+                state.selectedItem = null;
+                showMessage('Item deselected');
+            } else {
+                state.selectedItem = itemId;
+                element.classList.add('selected');
+                if (itemId === 'cipher-note') {
+                    showMessage('Cipher note: SYS LOG PRC CRK');
+                } else {
+                    const item = state.items.find(i => i.id === itemId);
+                    showMessage(`${item.name} selected — click target to use`);
+                }
+            }
+        }
+
+        // System Monitor (null state = 0 errors = code digit 0)
+        function clickMonitor() {
+            if (!state.checkedMonitor) {
+                state.checkedMonitor = true;
+                showModal('System Monitor', 'Display reads:<br><br><span class="highlight">ERROR COUNT: NULL<br>STATE: VOID<br>UPTIME: ∞</span><br><br>A small inscription on the bezel:<br><span class="highlight">"NULL is not zero. NULL is the absence of value. Zero errors. Zero. SYS = 0."</span>');
+            } else {
+                showModal('System Monitor', 'Bezel inscription: <span class="highlight">SYS = 0</span>');
+            }
+        }
+
+        // Process Timer (PID 04 frozen = code digit 4)
+        function clickTimer() {
+            if (!state.checkedTimer) {
+                state.checkedTimer = true;
+                showModal('Process Timer', 'The timer is <span class="highlight">frozen</span>.<br><br>Last recorded process ID:<br><span class="highlight">PID: 0x04</span><br><br>The process that froze this machine. Still running. Still waiting.');
+            } else {
+                showModal('Process Timer', 'Frozen at: <span class="highlight">PID 04</span>');
+            }
+        }
+
+        // Circuit Board Art (3 nodes = code digit 3)
+        function clickCircuit() {
+            if (!state.checkedCircuit) {
+                state.checkedCircuit = true;
+                showModal('Circuit Board Diagram', 'A framed diagram mounted on the wall.<br><br>Etched underneath:<br><span class="highlight">PRIMARY NODES: ● ● ●</span><br><br>Three active nodes. The number is significant.');
+            } else {
+                showModal('Circuit Board Diagram', '<span class="highlight">3</span> primary nodes marked on the diagram.');
+            }
+        }
+
+        // Signal Antenna (access token hidden inside)
+        function clickAntenna() {
+            if (state.selectedItem === 'access-token') {
+                showMessage('No port to connect that here...');
+                return;
+            }
+            if (!state.foundAccessToken) {
+                state.foundAccessToken = true;
+                addItem('access-token', '🔑', 'Access Token', 'gray-key');
+                showModal('Signal Antenna', 'You examine the base of the antenna...<br><br>Wedged inside the housing: a small <span class="highlight">access token</span>. A ghost left it here.');
+            } else {
+                showMessage('Nothing else inside the antenna...');
+            }
+        }
+
+        // File System Browser
+        function clickFilesystem() {
+            document.getElementById('fileModal').classList.add('show');
+            state.readLogFile = true;
+        }
+
+        function closeFileModal() {
+            document.getElementById('fileModal').classList.remove('show');
+        }
+
+        // Workstation / Terminal
+        function clickWorkstation() {
+            if (state.terminalUnlocked) {
+                showMessage('Terminal output already extracted...');
+                return;
+            }
+            if (state.selectedItem === 'access-token') {
+                state.terminalUnlocked = true;
+                state.selectedItem = null;
+                document.querySelectorAll('.item').forEach(i => i.classList.remove('selected'));
+                removeItem('access-token');
+                showModal('Workstation Terminal', 'Access token accepted. Terminal unlocked.<br><br>Last log entry:<br><span class="highlight">SYS LOG PRC CRK</span><br><br>Four system values. A sequence.');
+                addItem('cipher-note', '📟', 'Cipher Note');
+            } else {
+                showModal('Workstation Terminal', 'Terminal locked.<br><br>Requires an access token to authenticate.<br><span class="highlight">> AWAITING CREDENTIALS_</span>');
+            }
+        }
+
+        // Encrypted Drive / Vault
+        function clickVault() {
+            if (state.vaultUnlocked) {
+                showMessage('Drive already decrypted...');
+                return;
+            }
+            if (state.items.find(i => i.id === 'cipher-note')) {
+                document.getElementById('vaultModal').classList.add('show');
+                setTimeout(() => document.getElementById('d1').focus(), 100);
+            } else {
+                showModal('Encrypted Drive', 'ENCRYPTED VOLUME<br><br>Requires a 4-digit decryption key.<br>Find the key sequence in the system logs.');
+            }
+        }
+
+        function closeVaultModal() {
+            document.getElementById('vaultModal').classList.remove('show');
+            ['d1', 'd2', 'd3', 'd4'].forEach(id => document.getElementById(id).value = '');
+        }
+
+        function submitVault() {
+            const code = ['d1', 'd2', 'd3', 'd4'].map(id => document.getElementById(id).value).join('');
+            if (code === VAULT_CODE) {
+                state.vaultUnlocked = true;
+                document.getElementById('vault').classList.add('unlocked');
+                closeVaultModal();
+                addItem('exit-key', '🗝️', 'Exit Key', 'golden-key');
+                removeItem('cipher-note');
+                showModal('Drive Decrypted', 'DECRYPTION SUCCESSFUL.<br><br>Inside the drive: a single file.<br><span class="highlight">exit_key.dat — EXECUTE TO ESCAPE</span><br><br>The key materializes in your inventory.');
+            } else {
+                const driveInput = document.getElementById('driveInput');
+                driveInput.classList.add('error-shake');
+                setTimeout(() => driveInput.classList.remove('error-shake'), 500);
+                showMessage('DECRYPTION FAILED — INCORRECT KEY');
+            }
+        }
+
+        // Input navigation
+        ['d1', 'd2', 'd3', 'd4'].forEach((id, index) => {
+            const input = document.getElementById(id);
+            input.addEventListener('input', (e) => {
+                e.target.value = e.target.value.replace(/[^0-9]/g, '');
+                if (e.target.value && index < 3) {
+                    document.getElementById(`d${index + 2}`).focus();
+                }
+            });
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Backspace' && !e.target.value && index > 0) {
+                    document.getElementById(`d${index}`).focus();
+                }
+                if (e.key === 'Enter') submitVault();
+            });
+        });
+
+        // Exit Port
+        function clickExitPort() {
+            if (state.selectedItem === 'exit-key') {
+                const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+                const minutes = Math.floor(elapsed / 60);
+                const seconds = elapsed % 60;
+                document.getElementById('clearTime').textContent =
+                    `ESCAPE TIME: ${minutes}m ${seconds}s`;
+                document.getElementById('clearScreen').classList.add('show');
+            } else if (state.items.find(i => i.id === 'exit-key')) {
+                showMessage('Select the exit key first, then click the port.');
+            } else if (state.selectedItem) {
+                showMessage('INVALID KEY — ACCESS DENIED');
+            } else {
+                showModal('Exit Port', 'EXIT VECTOR — LOCKED<br><br>This port leads out of the memory sector.<br>A key is required to execute the escape sequence.');
+            }
+        }
+    </script>
+</body>
+</html>
